@@ -50,7 +50,8 @@ $plan->participantsPerVariant(); // ['control' => ..., 'green' => ...]
 ```
 
 `TestPlan::forRevenue()` does the same for net revenue per participant. It needs the mean and the standard
-deviation over **all** participants, those who bought nothing included.
+deviation over **all** participants, those who bought nothing included. Each of them sizes the test for its own
+metric: with several deciding metrics compute every size and store the largest.
 
 Store the constructor arguments with the test and build the same plan at every look:
 
@@ -108,7 +109,10 @@ entered yesterday belongs to `assigned`, but not yet to `participants`.
 | `DataProblem` | the amounts cannot be trusted |
 | `MetricDoesNotDecide` | the metric is not in `decidingMetrics`; its interval is shown for information |
 
-`$report->plannedSizeReached` tells when the test is over. `$report->betterThanControl()` lists the variants that beat
+The first look with a decision ends the test: store that report and stop. The package remembers nothing between
+looks, and a later look at the same test may again say `NoDecisionYet`.
+
+`$report->plannedSizeReached` tells when the test is over without a decision. `$report->betterThanControl()` lists the variants that beat
 the control. With several of them the package does **not** say which one is the best: variants are only compared
 with the control.
 
@@ -123,7 +127,7 @@ $report = $analysis->revenue(metric: 'net_revenue', variants: [
         participants: 68_000,
         gross: 10_938_000,              // minor units, cents
         refunds: 541_000,
-        net: 10_397_000,                // gross - refunds, or less if you cap it
+        net: 10_397_000,                // gross - refunds, each participant cut at the cap
         netSquares: 1.02e11,            // SUM(net * net) over participants
         orders: 2_150,                  // orders that were not refunded in full
         orderSquares: 2_260.0,          // SUM(orders * orders) over participants
@@ -150,7 +154,8 @@ GROUP BY variant
 ```
 
 `problems` is required on purpose. Pass what your query found, any of them leaves the revenue without a verdict:
-`DataProblem::MixedCurrencies`, `MissingAmounts`, `RefundsAboveOrders`.
+`DataProblem::MixedCurrencies`, `MissingAmounts`, `RefundsAboveOrders`. The package itself only sees refunds above
+the gross revenue of a whole variant.
 
 Only net revenue per participant can decide. `$report->revenue['green']` explains it and has no outcome:
 `gross`, `refunds`, `refundRate`, `net`, `orders`, `averageOrderValue` and `averageOrderValueDifference` with its
@@ -162,18 +167,21 @@ interval.
 |---|---|
 | Interval valid at every look | asymptotic confidence sequence: Waudby-Smith, Arbour, Sinha, Kennedy, Ramdas, [arXiv:2103.06476v9](https://arxiv.org/abs/2103.06476v9), eq. (8), tuned for the planned size by eq. (49) |
 | Average order value | same paper, Proposition 3.5 (delta method) |
-| Sample ratio check | Lindon, Malek, [arXiv:2011.03567v2](https://arxiv.org/abs/2011.03567v2), eq. (3); false alarm at any look in at most 1% of tests |
+| Sample ratio check | Lindon, Malek, [arXiv:2011.03567v2](https://arxiv.org/abs/2011.03567v2), eq. (3); each of the two checks, on assigned and on measured participants, raises a false alarm at any look in at most 1% of tests |
 | Several variants and metrics | the error level is divided by (variants − 1) × deciding metrics |
 | At least 30 effective events in the smaller group | own rule, chosen by simulation |
 | The larger of two variance estimates | own addition, can only widen the interval |
 
 - **The error level is measured, not proven.** The theory is for large samples. In simulations of identical
-  variants with 28 to 300 looks, a declared 5% gave at most 2.3% false decisions.
+  variants with 28 to 300 looks, also up to three times the plan, a declared 5% gave at most 2.3% false decisions.
 - **Peeking has a price.** A planned test is 1.9 times larger than one that is looked at once, at its end. With the
   planned effect half of the tests end at about 60% of the plan.
-- **Revenue with unequal weights is weaker.** If a variant at 90/10 has the same mean revenue but rarer and much
-  larger orders, it was called worse in up to 9.4% of tests at a declared 5%. At 50/50 it stayed below 4%. Use equal
-  weights for revenue, or cap the revenue per participant at a value fixed before the start.
+- **Cap the revenue per participant.** Cut the net amount of a participant at a value fixed before the start, for
+  example the 99th percentile of past buyers. Without a cap the level is not guaranteed when the variants have the same
+  mean revenue but one of them has rarer and much larger orders: at 50/50 it was called worse in up to about 4% of
+  tests with a look a day until the planned end, and in up to 7% with 300 looks or past the plan. At 90/10 it was up to
+  12%. With a cap it stayed below 3% in every case measured, and the verdict is then about the cut revenue.
+- **Stop at the planned size.** Conversion tests kept the level even at three times the plan, uncapped revenue did not.
 - **Participants must be independent.** One person counted as several participants makes the intervals too narrow.
 
 All measurements: [docs/method.md](docs/method.md). Why no existing library was used:

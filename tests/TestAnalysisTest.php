@@ -270,6 +270,25 @@ final class TestAnalysisTest
         Assert::same($broken->problems, [DataProblem::MixedCurrencies]);
     }
 
+    public function findsRefundsAboveTheRevenueItself(): void
+    {
+        $control = $this->shop('control', net: 200_000, gross: 200_000, refunds: 0);
+        $broken = $this->shop('green', net: -50_000, gross: 50_000, refunds: 100_000);
+
+        $found = $this->analysis()->revenue(metric: 'orders', variants: [$control, $broken], problems: []);
+        $reported = $this->analysis()->revenue(metric: 'orders', variants: [$control, $broken], problems: [DataProblem::RefundsAboveOrders]);
+        $everythingReturned = $this->analysis()->revenue(metric: 'orders', variants: [
+            $control,
+            $this->shop('green', net: 0, gross: 50_000, refunds: 50_000, orders: 0),
+        ], problems: []);
+
+        Assert::same($found->comparisons['green']->reason, NoDecisionReason::DataProblem);
+        Assert::same($found->problems, [DataProblem::RefundsAboveOrders]);
+        Assert::same($reported->problems, [DataProblem::RefundsAboveOrders]);
+        Assert::same($everythingReturned->problems, []);
+        Assert::same($everythingReturned->comparisons['green']->outcome, Outcome::WorseThanControl);
+    }
+
     public function survivesAShopWithoutSales(): void
     {
         $empty = static fn(string $variant): RevenueData => new RevenueData(

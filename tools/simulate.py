@@ -1,4 +1,4 @@
-"""Simulations behind docs/method.md. Not a test: every section takes from seconds to about two minutes.
+"""Simulations behind docs/method.md. Not a test: every section takes from seconds to about four minutes.
 
 The decision rule is written here once more, in NumPy and from the papers, so that the PHP code has something
 to be compared with. `replay` stores random looks together with the decisions of this script, and
@@ -7,7 +7,7 @@ tests/ReplayTest.php feeds them to the PHP code.
   docker run --rm -v "$PWD":/w -w /w python:3.12-slim \
     sh -c 'pip install -q numpy scipy && python tools/simulate.py <section>'
 
-Sections: conversion, revenue, minimum, shapes, power, order-value, late, split, replay
+Sections: conversion, revenue, minimum, shapes, cap, power, order-value, late, split, replay
 """
 import json
 import math
@@ -124,16 +124,27 @@ def conversion():
                     print(f"{'/'.join(map(str, weights)):8} rate {rate:<5} {events:5} events planned  {label:19} {percent(low | high, low, high)}")
 
 
+SCHEDULES = (("28 days", 28, 28), ("run to 84", 28, 84), ("300 looks", 300, 300))
+
+
+def affordable(planned, days, until, most):
+    """At most 25 million buyers at once."""
+    return int(min(most, 2.5e7 / (planned * 0.03 * until / days)))
+
+
 def revenue():
     print("Identical variants, net revenue, 3% buyers. Any false decision, better, worse, in % of tests; declared 5%")
     for weights in ([1, 1], [9, 1], [1, 9], [1, 1, 1, 1]):
         for sigma in (0.5, 1.0, 1.5, 2.0):
             for buyers in (100, 400, 1500):
                 planned = int(buyers / (0.03 * min(weights) / sum(weights)))
-                tests = int(min(10_000, 2.5e7 / (planned * 0.03)))
-                shares, inc = visitors(weights, planned, 28, tests)
-                low, high, _ = ever(shop(inc, 0.03, sigma)[0], shares, planned)
-                print(f"{'/'.join(map(str, weights)):8} sigma {sigma} {buyers:5} buyers planned  {tests:6} tests {percent(low | high, low, high)}")
+                for label, days, until in SCHEDULES:
+                    if days == 300 and buyers == 100:
+                        continue
+                    tests = affordable(planned, days, until, 10_000 if until == 28 else 3_000)
+                    shares, inc = visitors(weights, planned, days, tests, until)
+                    low, high, _ = ever(shop(inc, 0.03, sigma)[0], shares, planned)
+                    print(f"{'/'.join(map(str, weights)):8} sigma {sigma} {buyers:5} buyers planned  {label:9} {tests:6} tests {percent(low | high, low, high)}", flush=True)
 
 
 def minimum():
@@ -167,10 +178,43 @@ def shapes():
         ):
             for count in (200, 1000):
                 planned = int(count / (0.03 * min(weights) / sum(weights)))
-                tests = int(min(8_000, 2.5e7 / (planned * 0.03)))
-                shares, inc = visitors(weights, planned, 28, tests)
-                low, high, _ = ever(shop(inc, buyers, sigma, scale)[0], shares, planned)
-                print(f"{'/'.join(map(str, weights)):4} {name:33} {count:5} buyers planned {percent(low | high, low, high)}", flush=True)
+                for label, days, until in SCHEDULES:
+                    tests = affordable(planned, days, until, 8_000 if until == 28 else 4_000)
+                    shares, inc = visitors(weights, planned, days, tests, until)
+                    low, high, _ = ever(shop(inc, buyers, sigma, scale)[0], shares, planned)
+                    print(f"{'/'.join(map(str, weights)):4} {name:33} {count:5} buyers planned  {label:9} {tests:6} tests {percent(low | high, low, high)}", flush=True)
+
+
+def cap():
+    print("The same shapes with the revenue of a participant cut at a fixed value: the true difference (of the cut")
+    print("revenue, no longer zero) left the interval at some look, in %; no cap, cap at the 99th percentile of the")
+    print("orders of the control, at the 95th")
+    mean = lambda s: math.exp(s * s / 2)
+
+    def cut_mean(buyers, sigma, scale, limit):
+        if limit is None:
+            return buyers * scale * mean(sigma)
+        z = math.log(limit / scale) / sigma
+        return buyers * (scale * mean(sigma) * stats.norm.cdf(z - sigma) + limit * stats.norm.sf(z))
+
+    for weights in ([1, 1], [9, 1]):
+        for name, buyers, sigma, scale in (
+            ("a fifth of the buyers, x5", [0.03, 0.006], [1, 1], [1, 5]),
+            ("sigma 1.0 against 1.5", [0.03, 0.03], [1, 1.5], [1, mean(1) / mean(1.5)]),
+            ("sigma 1.5 against 2.0", [0.03, 0.03], [1.5, 2], [1, mean(1.5) / mean(2)]),
+        ):
+            for count in (200, 1000):
+                planned = int(count / (0.03 * min(weights) / sum(weights)))
+                for label, days, until in SCHEDULES[:2]:
+                    cells = []
+                    for quantile in (None, 0.99, 0.95):
+                        limit = None if quantile is None else math.exp(sigma[0] * stats.norm.ppf(quantile))
+                        truth = [cut_mean(b, s, m, limit) for b, s, m in zip(buyers, sigma, scale)]
+                        shares, inc = visitors(weights, planned, days, affordable(planned, days, until, 4_000), until)
+                        looks = shop(inc, buyers, sigma, scale, cap=limit)[0]
+                        low, high, _ = ever(looks, shares, planned, truth=[0, truth[1] - truth[0]])
+                        cells.append(low | high)
+                    print(f"{'/'.join(map(str, weights)):4} {name:27} {count:5} buyers planned  {label:9} {percent(*cells)}", flush=True)
 
 
 def plan(weights, v0, vk, difference, power, events_rate):
@@ -319,7 +363,7 @@ def replay():
 
 
 if __name__ == "__main__":
-    sections = dict(conversion=conversion, revenue=revenue, minimum=minimum, shapes=shapes, power=power, late=late,
+    sections = dict(conversion=conversion, revenue=revenue, minimum=minimum, shapes=shapes, cap=cap, power=power, late=late,
                     split=split, replay=replay, **{"order-value": order_value})
     if len(sys.argv) != 2 or sys.argv[1] not in sections:
         sys.exit(__doc__)

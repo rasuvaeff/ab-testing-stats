@@ -21,8 +21,11 @@ Namespace: `Rasuvaeff\AbTesting\Stats`. PHP 8.3+. All classes are immutable.
 - Every metric that may name a winner goes to `decidingMetrics`. Others get `MetricDoesNotDecide`.
 - Money is int minor units of one currency. Squares and products are per participant, then summed.
 - `problems` in `revenue()` is required: `[]` means "checked, nothing found".
+- Store the first report with a decision and stop. Looks are independent: a later one may say `NoDecisionYet` again.
+- `forConversion()` / `forRevenue()` size the test for one metric. With several deciding metrics store the largest size.
 - `NoDecisionYet` is not "the variants are equal". `BetterThanControl` is not "the best variant".
-- For revenue prefer equal weights, or cap the net amount per participant at a value fixed before the start.
+- For revenue cap the net amount per participant (before squaring) at a value fixed before the start, and prefer equal
+  weights. Without a cap the error level may be exceeded when one variant has rarer and larger orders. Stop at the planned size.
 
 ## API
 

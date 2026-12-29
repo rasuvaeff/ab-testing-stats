@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Rasuvaeff\AbTesting\Stats;
 
 /**
- * Result of one metric at one look.
+ * Result of one metric at one look. Earlier looks are not remembered: a decision counts from the first look
+ * that gives it, so the caller has to store it and stop.
  *
  * @api
  */

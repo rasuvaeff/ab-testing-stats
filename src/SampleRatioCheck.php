@@ -18,7 +18,8 @@ use Rasuvaeff\AbTesting\Stats\Math\LogGamma;
 final readonly class SampleRatioCheck
 {
     /**
-     * Chance to raise a false alarm at any look during the whole test.
+     * Chance of one check to raise a false alarm at any look during the whole test. TestAnalysis runs two,
+     * on the assigned and on the measured participants.
      */
     public const float ERROR_LEVEL = 0.01;
 

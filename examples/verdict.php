@@ -10,7 +10,8 @@ use Rasuvaeff\AbTesting\Stats\TestPlan;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-// Before the start: how many participants does the test need?
+// Before the start: how many participants does the test need? This is the size for the purchase metric,
+// forRevenue() gives the one for net revenue, and a real test takes the larger of the two.
 $sized = TestPlan::forConversion(
     control: 'control',
     weights: ['control' => 1, 'green' => 1],

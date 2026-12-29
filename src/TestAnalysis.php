@@ -67,7 +67,8 @@ final readonly class TestAnalysis
 
     /**
      * @param list<RevenueData> $variants every variant of the plan once
-     * @param list<DataProblem> $problems what the source of the numbers found, an empty list when it looked and found nothing
+     * @param list<DataProblem> $problems what the source of the numbers found, an empty list when it looked and found
+     *                                    nothing; refunds above the gross revenue of a variant are found here
      */
     public function revenue(string $metric, array $variants, array $problems): Report
     {
@@ -76,6 +77,10 @@ final readonly class TestAnalysis
         foreach ($variants as $data) {
             $this->assertNew($moments, $data->variant, $data->participants);
             $moments[$data->variant] = Moments::mean(participants: $data->participants, sum: $data->net, squares: $data->netSquares);
+
+            if ($data->refunds > $data->gross && !\in_array(DataProblem::RefundsAboveOrders, $problems, strict: true)) {
+                $problems[] = DataProblem::RefundsAboveOrders;
+            }
         }
 
         $this->assertEveryVariant($moments);

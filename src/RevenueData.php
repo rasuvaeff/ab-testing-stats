@@ -23,8 +23,9 @@ final readonly class RevenueData
      * @param int $participants participants whose attribution and refund windows have closed, buyers or not
      * @param int $gross everything ordered
      * @param int $refunds everything refunded in time
-     * @param int $net gross minus refunds, after the cap per participant if the test has one
-     * @param float $netSquares sum of squares of the net amount per participant
+     * @param int $net gross minus refunds, every participant cut at the cap of the test. Without a cap the error level
+     *                 may be exceeded when one variant has rarer and larger orders (docs/method.md)
+     * @param float $netSquares sum of squares of the net amount per participant, cut the same way
      * @param int $orders orders that were not refunded in full
      * @param float $orderSquares sum of squares of the number of such orders per participant
      * @param float $netOrderProducts sum of the net amount times the number of such orders per participant

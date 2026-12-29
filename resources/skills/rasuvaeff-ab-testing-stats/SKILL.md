@@ -25,7 +25,10 @@ The API with examples is in `llms.txt` of the package.
 5. **`problems` is filled by a real check.** `[]` without looking for mixed currencies, missing amounts and refunds
    above the order hides a broken verdict.
 6. **Every metric that may name a winner is in `decidingMetrics`.** Adding one after the start is changing the plan.
-7. **A cap per participant is applied before squaring** and its value is fixed before the start.
+7. **The first decision is stored and ends the test.** The package remembers nothing: recomputing a finished test
+   later may turn `BetterThanControl` into `NoDecisionYet`.
+8. **Revenue is capped per participant**, before squaring, at a value fixed before the start. Without a cap the error
+   level may be exceeded when one variant has rarer and larger orders (`docs/method.md`, "Known limit").
 
 ## Reading the result
 
@@ -41,6 +44,6 @@ Show `difference` with both ends of the interval. `lift` is for display only and
 ## Choosing the size
 
 - `TestPlan::forConversion()` / `forRevenue()`. The size is 1.9 times a fixed-horizon calculator's answer: that is the
-  price of looking every day.
-- For revenue use equal weights, or a cap per participant. At 90/10 with rare large orders the error level is exceeded
-  (`docs/method.md`, "Known limit").
+  price of looking every day. It is computed for one metric: with several deciding ones store the largest size.
+- For revenue use equal weights and a cap per participant. The mean and the deviation given to `forRevenue()` are those of
+  the capped amounts.

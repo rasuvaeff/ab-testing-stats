@@ -124,6 +124,16 @@ final class MomentsTest
         Assert::same($broke->sharedEvents($empty), 0.0);
     }
 
+    public function countsTheOtherOutcomeOnlyWhenBothHaveIt(): void
+    {
+        $rate = Moments::rate(participants: 100, converted: 80);
+        $mean = Moments::mean(participants: 100, sum: 80.0, squares: 80.0);
+
+        Assert::same($rate->sharedEvents($rate), 20.0);
+        Assert::same($rate->sharedEvents($mean), 80.0);
+        Assert::same($mean->sharedEvents($rate), 80.0);
+    }
+
     /**
      * @param non-empty-list<array{int, int}> $shoppers net amount and orders of one participant
      */

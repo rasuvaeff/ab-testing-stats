@@ -86,20 +86,21 @@ one common variance for both groups. Taking the larger of the two brings identic
 Shipped rule, declared level 5%. "False decision" means that at least one look called at least one variant better
 or worse. The worst case of each group:
 
-| Metric | Split | Cases | 28 days to the plan | 300 looks to the plan | 84 days, 3× past the plan |
+| Metric | Split | Cases | 28 days to the plan | 300 looks to the plan | 84 days (3× the plan) |
 |---|---|---|---|---|---|
 | conversion 1–97% | 1/1 | 35 | 1.34 | 1.87 | 2.26 |
 | conversion 1–97% | 9/1 | 36 | 1.06 | 1.50 | 1.91 |
 | conversion 1–97% | 1/9 | 36 | 1.05 | 1.77 | 1.80 |
 | conversion 1–97% | 1/1/1/1 | 35 | 1.08 | 1.73 | 2.29 |
-| net revenue, 3% buyers, log-normal σ 0.5–2 | 1/1 | 12 | 1.21 | | |
-| net revenue | 9/1 | 12 | 0.90 | | |
-| net revenue | 1/9 | 12 | 0.60 | | |
-| net revenue | 1/1/1/1 | 12 | 1.01 | | |
+| net revenue, 3% buyers, log-normal σ 0.5–2 | 1/1 | 32 | 1.21 | 1.57 | 1.91 |
+| net revenue | 9/1 | 32 | 0.96 | 0.96 | 1.98 |
+| net revenue | 1/9 | 32 | 0.75 | 1.14 | 1.98 |
+| net revenue | 1/1/1/1 | 32 | 1.06 | 1.33 | 1.95 |
 
-20 000 tests per conversion case at 28 days, 8000 past the plan, 3000 with 300 looks; 1666 to 10 000 for revenue,
-fewer for larger tests. Two standard errors of the simulation are about 0.2 percentage points for conversion at
-28 days and up to 0.5 elsewhere.
+Conversion: 20 000 tests per case at 28 days, 8000 past the plan, 3000 with 300 looks. Revenue: 1666 to 10 000 at
+28 days, 555 to 3000 past the plan, 1666 to 3000 with 300 looks, fewer for larger tests. Two standard errors of the
+simulation are about 0.2 percentage points for conversion at 28 days, 0.5 for most other cells and 1.2 for revenue
+at 9/1 and 1/9 past the plan.
 
 The numbers are far below 5% because the boundary protects an endless test, and a test that ends spends only a part
 of the allowance. The price is the sample size below.
@@ -128,6 +129,9 @@ The planned size is **1.91 times** that of a test that is looked at once, at its
 against a control). Half of the tests with the planned effect end near day 16 of 28, so the average test takes
 about as long as a fixed one, and an unlucky one takes twice as long.
 
+"Found by the end" counts the first look with a decision. A decision may disappear at a later look, so the caller has
+to store the first one and stop: the column "at the last look alone" is what remains otherwise.
+
 ## Average order value
 
 How often the true difference left the interval at some look; the variants may differ. 36 cases, σ 0.5–1.5, 100
@@ -138,17 +142,39 @@ and 500 buyers planned, 1.3 orders per buyer: at most 1.43% at 1/1 and 2.00% at 
 The level above is for **identical** variants. Variants can also have the same mean revenue but a different shape:
 rarer and larger orders. Nobody is better, yet a decision is possible. Declared level 5%, any decision in %:
 
-| Same mean, but the variant has | Buyers planned | 1/1 | 9/1 | 1/9 |
-|---|---|---|---|---|
-| half the buyers, double amounts | 1000 | 1.39 | 2.32 | 0.00 |
-| a fifth of the buyers, 5× amounts | 200 | 3.06 | **9.39** | 0.00 |
-| a fifth of the buyers, 5× amounts | 1000 | 3.82 | **8.48** | 0.00 |
-| σ 1.5 instead of 1.0 | 1000 | 2.81 | **5.96** | 0.08 |
-| σ 2.0 instead of 1.5 | 1000 | 3.57 | 4.84 | 0.04 |
+| Same mean, but the variant has | Buyers planned | 1/1: 28 days | 300 looks | 84 days (3× the plan) | 9/1: 28 days | 300 looks | 84 days (3× the plan) |
+|---|---|---|---|---|---|---|---|
+| half the buyers, double amounts | 1000 | 1.57 | 1.95 | 2.43 | 2.92 | 4.16 | 4.08 |
+| a fifth of the buyers, 5× amounts | 200 | 2.77 | 3.50 | **5.15** | **8.70** | **10.22** | **12.43** |
+| a fifth of the buyers, 5× amounts | 1000 | 3.38 | **5.10** | 4.65 | **7.80** | **10.64** | **8.76** |
+| σ 1.5 instead of 1.0 | 1000 | 2.94 | 3.62 | 3.85 | **6.12** | **6.56** | **7.56** |
+| σ 2.0 instead of 1.5 | 1000 | 4.14 | 4.70 | **6.60** | **5.72** | **5.56** | **9.96** |
 
-Nearly all of them call the variant **worse**: the few very large orders have not come yet. By symmetry, a small
-control with rarer and larger orders makes a variant look better. At 1/1 the level holds in every case measured.
-For revenue use equal weights, or a cap per participant fixed before the start.
+Two standard errors are 0.3 to 0.8 at 1/1, up to 1.4 at 9/1 and 2.1 at 9/1 past the plan with 1000 buyers.
+
+Nearly all of these decisions call the variant **worse**: its few very large orders have not come yet. By symmetry, a
+small control with rarer and larger orders makes a variant look better. The opposite case, a small control against a
+variant with rarer orders, stayed below 0.3%.
+
+So for uncapped revenue with such a difference the declared level is **not** guaranteed: at 1/1 it holds up to the
+planned end with a look a day, is reached with 300 looks and exceeded in a test that runs on past its plan; at 9/1 it
+is exceeded in any case.
+
+**A cap per participant solves it.** The net revenue of a participant is cut at a value fixed before the start. The
+metric then is the mean of the cut revenue. How often its true difference left the interval at some look, in %:
+
+| Same uncut mean, but the variant has | Split | Buyers planned | No cap: 28 days | 84 days | Cap at the 99th percentile ²: 28 days | 84 days | At the 95th: 28 days | 84 days |
+|---|---|---|---|---|---|---|---|---|
+| a fifth of the buyers, 5× amounts | 1/1 | 1000 | 3.98 | 4.65 | 1.05 | 2.45 | 1.05 | 2.23 |
+| σ 2.0 instead of 1.5 | 1/1 | 1000 | 3.98 | **6.68** | 1.32 | 1.90 | 1.07 | 1.90 |
+| a fifth of the buyers, 5× amounts | 9/1 | 200 | **10.32** | **12.22** | 1.43 | 2.25 | 0.12 | 0.50 |
+| a fifth of the buyers, 5× amounts | 9/1 | 1000 | **8.52** | **9.96** | 1.24 | 2.16 | 0.24 | 0.72 |
+| σ 1.5 instead of 1.0 | 9/1 | 1000 | **6.44** | **7.92** | 0.80 | 2.28 | 0.28 | 0.36 |
+| σ 2.0 instead of 1.5 | 9/1 | 1000 | **5.84** | **10.32** | 0.24 | 1.20 | 0.24 | 0.60 |
+
+² of the revenue of one buyer in the control. The worst of all 24 capped cases is 2.45%.
+
+The price of a cap: the verdict is about the cut revenue, a change among the few largest buyers is not visible.
 
 ## Participants with an open window
 
@@ -171,20 +197,24 @@ False alarms at any look, declared 1%, and the share of broken splits found (med
 | 91/9 instead of 90/10 | 50 000, 30 | 100 (7) | 100 (6) |
 | one of four loses 6% | 100 000, 30 | 100 (8) | 100 (6) |
 
+The package runs the check twice, on assigned and on measured participants, 1% each. When the measured ones are just
+the earlier part of the assigned ones, both see the same split. With separate causes the two together may reach 2%.
+
 A passed check is not a proof: a small loss in a small test stays invisible.
 
 ## Not covered
 
 - Participants must be independent. One person counted as several participants makes every interval too narrow.
-- Amounts were simulated as log-normal with σ up to 2. A shop with a heavier tail needs a cap per participant.
+- Amounts were simulated as log-normal with σ up to 2. A shop with a heavier tail needs a cap per participant
+  even more.
 - The level is measured, not proven, for the samples a real test has.
 
 ## Reproduce
 
 ```bash
 docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c \
-  'pip install -q numpy scipy && for s in conversion revenue minimum shapes power order-value late split; do python tools/simulate.py $s; done'
+  'pip install -q numpy scipy && for s in conversion revenue minimum shapes cap power order-value late split; do python tools/simulate.py $s; done'
 ```
 
-Every section takes from a second to about two minutes. `replay` rewrites `fixtures/looks.json`, and
+Every section takes from a second to about four minutes. `replay` rewrites `fixtures/looks.json`, and
 `fixtures/reference.py` rewrites `fixtures/reference.json` (also needs statsmodels).
