@@ -12,7 +12,7 @@
     // test run would execute it. A timing-sensitive benchmark fails under host load and aborts
     // the whole mutation run (result, 2026-11-03). Benchmarks mutate nothing and kill nothing.
     "testFrameworkOptions": "--suite=Unit",
-    // Measured 91.9% on 2026-12-29 (377 of 410, PHP 8.4, zend.assertions off). The 33 survivors change nothing
+    // Measured 91.9% on 2026-12-29 (375 of 408, PHP 8.4, zend.assertions off). The 33 survivors change nothing
     // at run time: 19 are casts that Psalm requires, the rest are comparisons at a point both branches agree on.
     "minMsi": 90,
     "mutators": {
