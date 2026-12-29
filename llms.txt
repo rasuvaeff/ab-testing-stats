@@ -1,26 +1,86 @@
 # ab-testing-stats
 
+Verdict of an A/B test from aggregated numbers. Valid at every look (peeking allowed). No dependencies, no storage.
+
 Install:
 
 ```
 composer require rasuvaeff/ab-testing-stats
 ```
 
+Namespace: `Rasuvaeff\AbTesting\Stats`. PHP 8.3+. All classes are immutable.
+
 ## Rules
 
-- PHP 8.3+, `declare(strict_types=1)`
-- Immutable by default (`final readonly class`)
-- <!-- Add package-specific rules here -->
+- Fix the `TestPlan` before the first participant. Never change it after a look, never derive it from test data.
+- `assigned` = everybody assigned so far. `participants` in the data = only those whose attribution window (for revenue
+  also the refund window) has closed. `participants` must not exceed `assigned`.
+- Pass every variant of the plan exactly once, also one with zero participants. The control is one of them.
+- `plannedParticipants` is the whole test, all variants together.
+- Error level is an error, not a confidence: 0.05, not 0.95.
+- Every metric that may name a winner goes to `decidingMetrics`. Others get `MetricDoesNotDecide`.
+- Money is int minor units of one currency. Squares and products are per participant, then summed.
+- `problems` in `revenue()` is required: `[]` means "checked, nothing found".
+- `NoDecisionYet` is not "the variants are equal". `BetterThanControl` is not "the best variant".
+- For revenue prefer equal weights, or cap the net amount per participant at a value fixed before the start.
 
 ## API
 
-<!-- For each public class, provide a self-contained example.
-The goal: an LLM can use the package correctly from this file alone. -->
-
 ```php
-use Rasuvaeff\AbTesting\Stats\SomeClass;
+use Rasuvaeff\AbTesting\Stats\{ConversionData, DataProblem, NoDecisionReason, Outcome, RevenueData, TestAnalysis, TestPlan};
 
-$object = new SomeClass(
-    param: 'value',
+// sizes the test: finds a relative improvement of 10% with 80% probability
+$plan = TestPlan::forConversion(
+    control: 'control',
+    weights: ['control' => 1, 'green' => 1],
+    decidingMetrics: ['purchase', 'net_revenue'],
+    baselineRate: 0.03,
+    minimalLift: 0.1,
+    power: 0.8,        // default
+    errorLevel: 0.05,  // default, for the whole test
 );
+// mean and deviation over all participants, buyers or not
+$plan = TestPlan::forRevenue(control: 'control', weights: ['control' => 1, 'green' => 1], decidingMetrics: ['net_revenue'],
+    baselineMean: 150.0, standardDeviation: 1200.0, minimalLift: 0.1);
+// the same plan from stored values
+$plan = new TestPlan(control: 'control', weights: ['control' => 1, 'green' => 1], plannedParticipants: 200_000,
+    decidingMetrics: ['purchase', 'net_revenue'], errorLevel: 0.05);
+
+$plan->plannedParticipants;      // int
+$plan->participantsPerVariant(); // array<variant, int>
+$plan->comparisonErrorLevel();   // errorLevel / ((variants - 1) * deciding metrics)
+$plan->comparedVariants();       // list<string>, without the control
+$plan->share('green');           // float
+
+$analysis = new TestAnalysis(plan: $plan, assigned: ['control' => 70_210, 'green' => 69_950]);
+
+$report = $analysis->conversion(metric: 'purchase', variants: [
+    new ConversionData(variant: 'control', participants: 68_000, converted: 2_040),
+    new ConversionData(variant: 'green', participants: 67_800, converted: 2_420),
+]);
+
+$report = $analysis->revenue(metric: 'net_revenue', variants: [
+    new RevenueData(variant: 'control', participants: 68_000, gross: 10_938_000, refunds: 541_000, net: 10_397_000,
+        netSquares: 1.02e11, orders: 2_150, orderSquares: 2_260.0, netOrderProducts: 10_730_000.0),
+    new RevenueData(variant: 'green', participants: 67_800, gross: 13_900_000, refunds: 3_080_000, net: 10_820_000,
+        netSquares: 1.07e11, orders: 2_190, orderSquares: 2_310.0, netOrderProducts: 11_150_000.0),
+], problems: []); // or [DataProblem::MixedCurrencies, DataProblem::MissingAmounts, DataProblem::RefundsAboveOrders]
 ```
+
+`Report`: `metric`, `sampleRatio` (`SampleRatioCheck`: `passed`, `pValue`), `comparisons` (variant => `Comparison`,
+without the control), `plannedSizeReached`, `problems`, `revenue` (variant => `RevenueSummary`, control included, empty
+for conversions), `betterThanControl(): list<string>`. JSON-encodable.
+
+`Comparison`: `variant`, `outcome`, `reason`, `controlValue`, `variantValue`, `difference` (`?Interval`: `estimate`,
+`lower`, `upper`, variant minus control in units of the metric), `lift` (relative, display only), `effectiveEvents`
+(30 needed). `difference` and `lift` are null with a mismatch, a data problem or too little data.
+
+`Outcome`: `BetterThanControl`, `WorseThanControl`, `NoDecisionYet`, `SampleRatioMismatch`.
+`NoDecisionReason` (only with `NoDecisionYet`): `NotEnoughData`, `IntervalCoversZero`, `DataProblem`, `MetricDoesNotDecide`.
+
+`RevenueSummary`: `gross`, `refunds`, `net`, `orders`, `refundRate`, `averageOrderValue`, `averageOrderValueDifference`
+(`?Interval`). Explanation only, never a winner.
+
+Invalid input throws `InvalidArgumentException`.
+
+Method, sources and measured error rates: `docs/method.md`.

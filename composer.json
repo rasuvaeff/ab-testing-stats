@@ -3,7 +3,15 @@
     "description": "Verdict of an A/B test from aggregated numbers: sample ratio check, sequential confidence intervals, conversion and revenue metrics",
     "license": "BSD-3-Clause",
     "type": "library",
-    "keywords": [],
+    "keywords": [
+        "ab-testing",
+        "anytime-valid",
+        "confidence-sequence",
+        "experiment",
+        "sample-ratio-mismatch",
+        "sequential-testing",
+        "statistics"
+    ],
     "authors": [
         {
             "name": "Victor Razuvaev",
@@ -23,6 +31,7 @@
         "friendsofphp/php-cs-fixer": "^3.95",
         "infection/infection": "^0.35",
         "maglnet/composer-require-checker": "^4.17",
+        "rasuvaeff/property-testing-testo": "^1.0",
         "rasuvaeff/rector-named-literals": "^1.0",
         "rector/rector": "^2.4",
         "roave/backward-compatibility-check": "^8.0",
@@ -59,6 +68,14 @@
             }
         },
         "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-master": "0.1.x-dev"
+        },
+        "skills": {
+            "source": "resources/skills"
+        }
     },
     "scripts": {
         "bc-check": "roave-backward-compatibility-check",

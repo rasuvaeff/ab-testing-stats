@@ -4,15 +4,21 @@ Guidance for AI agents working on this package. Read before changing code.
 
 ## What this is
 
-<!-- 1-2 абзаца: что делает пакет, какой public API, namespace -->
+The verdict of an A/B test from aggregated numbers, namespace `Rasuvaeff\AbTesting\Stats`. `TestPlan` fixes
+everything before the start, `TestAnalysis` is one look at the data, `Report` is the result of one metric.
+No runtime dependencies, no input or output, no knowledge of the sibling `ab-testing*` packages.
+
+`Math/` is internal. Formulas, sources and measured error rates are in `docs/method.md`, the study of existing
+libraries is in `docs/prior-art.md`.
 
 ## Golden rules
 
 1. **Verification is mandatory.** Never claim "done" without a fresh green
    `composer build`. "Should work" does not count.
 2. **No suppressions.** No `@psalm-suppress`, no baseline. Fix the root cause.
-3. **Replace this rule before the first commit.** Add one package-specific
-   safety/validation/contract rule; do not leave the placeholder in the file.
+3. **Never change a formula, a constant or a threshold without a new measurement.** Run the affected sections of
+   `tools/simulate.py`, regenerate the fixtures, update the numbers in `docs/method.md`. Never regenerate a fixture
+   to make a red test green: find out which side is wrong first.
 4. **Preserve the public contract.** Update README + tests with any API change.
 
 ## Commands
@@ -45,37 +51,21 @@ make release-check
 
 ## Invariants & gotchas
 
-<!-- Add package-specific invariants here -->
+- **A verdict needs all of it:** the split passed, the caller reported no data problem, 30 effective events in the
+  smaller group, a deciding metric, an interval without zero. Anything missing gives `NoDecisionYet` or
+  `SampleRatioMismatch`, and an interval that cannot be vouched for is `null`, not a number with a warning.
+- **`DifferenceVariance` and the minimum of 30 events are not from the paper.** They exist because of small groups.
+  Without them tests at 90/10 exceed the declared level (`docs/method.md`).
+- **The tuning uses the planned size only.** Taking it from the data voids the guarantee.
+- **Wording:** "better than control", never "winner" or "the best variant"; "the effect was not found", never "the
+  variants are equal".
+- **Gross revenue, refund rate and average order value never decide.** `RevenueSummary` has no outcome on purpose.
+- `tools/simulate.py` holds a second implementation of the rule. Change both, then run its `replay` section;
+  `ReplayTest` compares them.
+- `SimulationTest` and `ReplayTest` are `#[CoversNothing]`, otherwise Infection runs them for every mutant.
+- Surviving mutants are mostly `CastFloat`: Psalm requires the casts, at run time they change nothing.
 - Code: `declare(strict_types=1)`, `final readonly class`, `#[\Override]`,
   explicit types.
-- **Validation patterns anchor with `\z`, never `$`.** In PCRE `$` also matches
-  immediately before a trailing newline, so `/^…$/` silently accepts one `\n` —
-  the value the whitelist was supposed to reject then travels on as if it were
-  clean. `/D` does the same job. Cover it with a data-provider case carrying
-  `"value\n"`, or the regression comes back unnoticed.
-<!-- If this package ships yiisoft/db-migration migrations, keep these too;
-     delete otherwise. Full rationale: "Пакеты с миграциями" in the monorepo
-     AGENTS.md. -->
-- **Migrations live in `src/Migration/` under the package namespace**, never as
-  a global class in `migrations/`: a class outside PSR-4 is not autoloadable, so
-  any DI definition mentioning it makes `Yiisoft\Di\Container` fatal at build
-  time in every request. Register with
-  `MigrationService::setSourceNamespaces()`, not `setSourcePaths()`.
-- **The table name is a typed value object, never a scalar.**
-  `yiisoft/db-migration` builds migrations through `Injector::make()`, which
-  resolves arguments by name or by type and never reads a container definition
-  keyed by the migration's own class — a `string $table` has no type to resolve,
-  so `M...::class => ['__construct()' => ['table' => …]]` silently yields the
-  default. `config/di.php` builds the VO from params and passes it to the
-  migration *and* the runtime class, so the two cannot disagree; index names are
-  derived from it (PostgreSQL scopes index names per schema, not per table).
-- **Test the migration through the real `Injector`**, with and without a
-  container binding, and assert the created column set plus each index's
-  columns — migrations under `src/` are mutated by infection, and
-  `ArrayItemRemoval` in `createTable`/`createIndex` escapes otherwise.
-- Changing a migration's FQCN is a **major** and needs `UPGRADE.md`
-  (`UPDATE migration SET name = …` before the first `migrate:up`). `bc-check`
-  stays silent — the old class was outside PSR-4, so roave never saw it.
 - `examples/` is part of the public contract: keep scripts runnable and update
   `examples/README.md` when example usage changes.
 - **CI workflows are SHA-pinned.** Every `uses:` in `.github/workflows/*.yml`
@@ -89,7 +79,7 @@ make release-check
 
 ## When you finish
 
-- Update `README.md` (and `examples/` if usage changed); update `CHANGELOG.md`
-  when releasing.
+- Update `README.md` **and `README.ru.md`** in the same commit (and `llms.txt`, the skill in `resources/skills/` and
+  `examples/` if usage changed); update `CHANGELOG.md` when releasing.
 - Re-run `composer build`; if the change affects the public API or release
   process, also run `make release-check`. Paste the output.
