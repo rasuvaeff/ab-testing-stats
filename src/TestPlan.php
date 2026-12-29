@@ -132,7 +132,7 @@ final readonly class TestPlan
             power: $power,
             controlVariance: $variance,
             // larger amounts spread proportionally wider
-            variantVariance: $variance * (1.0 + $minimalLift) ** 2,
+            variantVariance: $variance * (1.0 + $minimalLift) ** 2.0,
             difference: $baselineMean * $minimalLift,
             eventsPerParticipant: $baselineMean * $baselineMean / ($baselineMean * $baselineMean + $variance),
         );
