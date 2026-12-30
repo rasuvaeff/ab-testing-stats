@@ -213,7 +213,8 @@ gross and hundreds where it is small, so 1000, the fastest for tests of 10 000 t
 and the others have 0.1 each.
 
 Participants of the whole test from which the alarm is raised when one variant keeps only a part of its
-participants; expected counts, no noise (section `sensitivity`):
+participants; expected counts, no noise (section `sensitivity`). The script rounds the counts to whole people and
+takes the first alarm, so the numbers may be up to 3% below those of exact fractions (154 for the first row):
 
 | Plan, who loses | Keeps | One prior of 1000, before | This check | Best single prior for this very loss | Knowing the true split |
 |---|---|---|---|---|---|
