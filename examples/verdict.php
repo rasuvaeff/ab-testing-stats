@@ -38,11 +38,12 @@ $show = static function (string $title, Report $report): void {
 
         if ($comparison->difference !== null) {
             printf(
-                "  difference %+.4f, between %+.4f and %+.4f, lift %+.1f%%\n",
+                "  difference %+.4f, between %+.4f and %+.4f%s\n",
                 $comparison->difference->estimate,
                 $comparison->difference->lower,
                 $comparison->difference->upper,
-                100 * $comparison->lift,
+                // no lift when the control has nothing to relate to: a rate or a revenue of zero
+                $comparison->lift === null ? '' : sprintf(', lift %+.1f%%', 100 * $comparison->lift),
             );
         }
     }

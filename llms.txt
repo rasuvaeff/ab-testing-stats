@@ -20,7 +20,8 @@ Namespace: `Rasuvaeff\AbTesting\Stats`. PHP 8.3+. All classes are immutable.
 - Error level is an error, not a confidence: 0.05, not 0.95.
 - Every metric that may name a winner goes to `decidingMetrics`. Others get `MetricDoesNotDecide`.
 - Money is int minor units of one currency. Squares and products are per participant, then summed.
-- `problems` in `revenue()` is required: `[]` means "checked, nothing found".
+- `problems` in `revenue()` is required: `[]` means "checked, nothing found". A sum that does not wait for refunds is
+  `DataProblem::PreliminaryAmounts`: no verdict on it.
 - Store the first report with a decision and stop. Looks are independent: a later one may say `NoDecisionYet` again.
 - `forConversion()` / `forRevenue()` size the test for one metric. With several deciding metrics store the largest size.
 - `NoDecisionYet` is not "the variants are equal". `BetterThanControl` is not "the best variant".
@@ -67,7 +68,7 @@ $report = $analysis->revenue(metric: 'net_revenue', variants: [
         netSquares: 1.02e11, orders: 2_150, orderSquares: 2_260.0, netOrderProducts: 10_730_000.0),
     new RevenueData(variant: 'green', participants: 67_800, gross: 13_900_000, refunds: 3_080_000, net: 10_820_000,
         netSquares: 1.07e11, orders: 2_190, orderSquares: 2_310.0, netOrderProducts: 11_150_000.0),
-], problems: []); // or [DataProblem::MixedCurrencies, DataProblem::MissingAmounts, DataProblem::RefundsAboveOrders]
+], problems: []); // or any of DataProblem::MixedCurrencies, MissingAmounts, RefundsAboveOrders, PreliminaryAmounts
 ```
 
 `Report`: `metric`, `sampleRatio` (`SampleRatioCheck`: `passed`, `pValue`), `comparisons` (variant => `Comparison`,
@@ -76,9 +77,14 @@ for conversions), `betterThanControl(): list<string>`. JSON-encodable.
 
 `Comparison`: `variant`, `outcome`, `reason`, `controlValue`, `variantValue`, `difference` (`?Interval`: `estimate`,
 `lower`, `upper`, variant minus control in units of the metric), `lift` (relative, display only), `effectiveEvents`
-(30 needed). `difference` and `lift` are null with a mismatch, a data problem or too little data.
+(30 needed). `difference` and `lift` are null with a mismatch, a data problem or too little data; `lift` also when
+the control value is zero or below.
 
-`Outcome`: `BetterThanControl`, `WorseThanControl`, `NoDecisionYet`, `SampleRatioMismatch`.
+`Outcome`: `BetterThanControl`, `WorseThanControl`, `NoDecisionYet`, `SampleRatioMismatch`. The split is checked
+with a p-value that is valid at every look (level 1%): a variant that lost half of its participants is seen from about
+150 participants at 50/50, one that lost a tenth from about 5000.
+`DataProblem`: `MixedCurrencies`, `MissingAmounts`, `RefundsAboveOrders`, `PreliminaryAmounts`; `Report::$problems` lists
+what was passed or found.
 `NoDecisionReason` (only with `NoDecisionYet`): `NotEnoughData`, `IntervalCoversZero`, `DataProblem`, `MetricDoesNotDecide`.
 
 `RevenueSummary`: `gross`, `refunds`, `net`, `orders`, `refundRate`, `averageOrderValue`, `averageOrderValueDifference`

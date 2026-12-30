@@ -87,7 +87,7 @@ $green = $report->comparisons['green'];
 $green->outcome;            // Outcome::BetterThanControl
 $green->difference->lower;  // the interval of the absolute difference, green minus control
 $green->difference->upper;
-$green->lift;               // relative difference, for display
+$green->lift;               // relative difference, for display; null when the control is at zero
 ```
 
 `participants` are only those whose attribution window has **closed**. With a window of 14 days, somebody who
@@ -106,7 +106,7 @@ entered yesterday belongs to `assigned`, but not yet to `participants`.
 |---|---|
 | `NotEnoughData` | too few events, no interval is given |
 | `IntervalCoversZero` | keep collecting. At the planned end: the effect was not found, which is **not** a proof of equality |
-| `DataProblem` | the amounts cannot be trusted |
+| `DataProblem` | the amounts cannot be trusted or are not final, `$report->problems` says why |
 | `MetricDoesNotDecide` | the metric is not in `decidingMetrics`; its interval is shown for information |
 
 The first look with a decision ends the test: store that report and stop. The package remembers nothing between
@@ -154,8 +154,9 @@ GROUP BY variant
 ```
 
 `problems` is required on purpose. Pass what your query found, any of them leaves the revenue without a verdict:
-`DataProblem::MixedCurrencies`, `MissingAmounts`, `RefundsAboveOrders`. The package itself only sees refunds above
-the gross revenue of a whole variant.
+`DataProblem::MixedCurrencies`, `MissingAmounts`, `RefundsAboveOrders`, and `PreliminaryAmounts` for a sum that
+does not wait for refunds. The package itself only sees refunds above the gross revenue of a whole variant.
+`$report->problems` gives them back for display.
 
 Only net revenue per participant can decide. `$report->revenue['green']` explains it and has no outcome:
 `gross`, `refunds`, `refundRate`, `net`, `orders`, `averageOrderValue` and `averageOrderValueDifference` with its
@@ -167,7 +168,7 @@ interval.
 |---|---|
 | Interval valid at every look | asymptotic confidence sequence: Waudby-Smith, Arbour, Sinha, Kennedy, Ramdas, [arXiv:2103.06476v9](https://arxiv.org/abs/2103.06476v9), eq. (8), tuned for the planned size by eq. (49) |
 | Average order value | same paper, Proposition 3.5 (delta method) |
-| Sample ratio check | Lindon, Malek, [arXiv:2011.03567v2](https://arxiv.org/abs/2011.03567v2), eq. (3); each of the two checks, on assigned and on measured participants, raises a false alarm at any look in at most 1% of tests |
+| Sample ratio check | Lindon, Malek, [arXiv:2011.03567v2](https://arxiv.org/abs/2011.03567v2), eq. (3), over four priors from narrow to wide; each of the two checks, on assigned and on measured participants, raises a false alarm at any look in at most 1% of tests |
 | Several variants and metrics | the error level is divided by (variants − 1) × deciding metrics |
 | At least 30 effective events in the smaller group | own rule, chosen by simulation |
 | The larger of two variance estimates | own addition, can only widen the interval |
@@ -183,6 +184,8 @@ interval.
   12%. With a cap it stayed below 3% in every case measured, and the verdict is then about the cut revenue.
 - **Stop at the planned size.** Conversion tests kept the level even at three times the plan, uncapped revenue did not.
 - **Participants must be independent.** One person counted as several participants makes the intervals too narrow.
+- **A split that passed is not a proof.** At 50/50 a variant that lost half of its participants is seen from about
+  150 participants of the test, one that lost a tenth from about 5000, one that lost 1% from about 600 000.
 
 All measurements: [docs/method.md](docs/method.md). Why no existing library was used:
 [docs/prior-art.md](docs/prior-art.md).

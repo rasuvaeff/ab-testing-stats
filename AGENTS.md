@@ -57,6 +57,9 @@ make release-check
 - **`DifferenceVariance` and the minimum of 30 events are not from the paper.** They exist because of small groups.
   Without them tests at 90/10 exceed the declared level (`docs/method.md`).
 - **The tuning uses the planned size only.** Taking it from the data voids the guarantee.
+- **The priors of the sample ratio check and their shares are constants.** Chosen by the data, they void the bound.
+  After a change run `split`, `sensitivity` and `replay` of `tools/simulate.py` and `fixtures/reference.py`: every
+  prior must decide at least one reference case, or its weight is not tested.
 - **Wording:** "better than control", never "winner" or "the best variant"; "the effect was not found", never "the
   variants are equal".
 - **Gross revenue, refund rate and average order value never decide.** `RevenueSummary` has no outcome on purpose.

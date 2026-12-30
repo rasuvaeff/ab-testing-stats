@@ -7,6 +7,7 @@ namespace Rasuvaeff\AbTesting\Stats\Tests;
 use Rasuvaeff\AbTesting\Stats\ConversionData;
 use Rasuvaeff\AbTesting\Stats\Outcome;
 use Rasuvaeff\AbTesting\Stats\RevenueData;
+use Rasuvaeff\AbTesting\Stats\SampleRatioCheck;
 use Rasuvaeff\AbTesting\Stats\TestAnalysis;
 use Rasuvaeff\AbTesting\Stats\TestPlan;
 use Rasuvaeff\AbTesting\Stats\Tests\Support\SimulatedVisitors;
@@ -140,6 +141,77 @@ final class SimulationTest
         yield '95% zeros' => [[1, 1], 0.05, 1.0, 400];
         yield '98% zeros, heavy tail' => [[1, 1], 0.02, 1.5, 1_000];
         yield 'nine to one, heavy tail' => [[9, 1], 0.03, 1.5, 200];
+    }
+
+    /**
+     * The split is checked after every batch of visitors, as often as a test can be looked at. Declared
+     * are 1% of false alarms over all the looks together; tools/simulate.py measures 0.01% to 0.8%.
+     *
+     * @param non-empty-list<int> $weights
+     */
+    #[DataProvider('splitProvider')]
+    public function rarelyCallsACorrectSplitBroken(array $weights, int $batch): void
+    {
+        $tests = 250;
+        $visitors = new SimulatedVisitors(seed: 20261230);
+        $plan = $this->plan($weights, $batch);
+        $alarms = 0;
+
+        for ($test = 0; $test < $tests; ++$test) {
+            $participants = array_fill_keys(array_keys($plan->weights), value: 0);
+
+            for ($look = 0; $look < 100; ++$look) {
+                foreach ($visitors->split($batch, $plan->weights) as $variant => $came) {
+                    $participants[$variant] += $came;
+                }
+
+                if (!SampleRatioCheck::of($plan, $participants)->passed) {
+                    ++$alarms;
+
+                    break;
+                }
+            }
+        }
+
+        Assert::true($alarms <= 0.02 * $tests, sprintf('%d false alarms in %d tests', $alarms, $tests));
+    }
+
+    public static function splitProvider(): iterable
+    {
+        yield 'two variants, a look after every visitor' => [[1, 1], 1];
+        yield 'two variants, a look after every 20' => [[1, 1], 20];
+        yield 'ninety-nine to one' => [[99, 1], 200];
+        yield 'four variants' => [[1, 1, 1, 1], 40];
+    }
+
+    /**
+     * A variant that keeps half of its visitors, in a test of 300 participants: a single prior of 1000
+     * participants saw it in a quarter of such tests, and the rest went on to a verdict.
+     */
+    public function seesAVariantThatLostHalfOfItsVisitorsInASmallTest(): void
+    {
+        $tests = 300;
+        $visitors = new SimulatedVisitors(seed: 20261230);
+        $plan = new TestPlan(control: 'control', weights: ['control' => 1, 'green' => 1], plannedParticipants: 300, decidingMetrics: ['orders']);
+        $found = 0;
+
+        for ($test = 0; $test < $tests; ++$test) {
+            $participants = ['control' => 0, 'green' => 0];
+
+            for ($look = 0; $look < 30; ++$look) {
+                foreach ($visitors->split(10, ['control' => 1.0, 'green' => 0.5]) as $variant => $came) {
+                    $participants[$variant] += $came;
+                }
+
+                if (!SampleRatioCheck::of($plan, $participants)->passed) {
+                    ++$found;
+
+                    break;
+                }
+            }
+        }
+
+        Assert::true($found >= 0.9 * $tests, sprintf('%d of %d broken splits found', $found, $tests));
     }
 
     public function findsTheEffectItWasPlannedFor(): void

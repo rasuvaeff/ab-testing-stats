@@ -23,7 +23,7 @@ The API with examples is in `llms.txt` of the package.
 4. **Squares are per participant.** `SUM(amount * amount)` over orders is wrong when somebody has two orders: group by
    participant first, include those with zero.
 5. **`problems` is filled by a real check.** `[]` without looking for mixed currencies, missing amounts and refunds
-   above the order hides a broken verdict.
+   above the order hides a broken verdict. A sum taken before refunds could come is `DataProblem::PreliminaryAmounts`.
 6. **Every metric that may name a winner is in `decidingMetrics`.** Adding one after the start is changing the plan.
 7. **The first decision is stored and ends the test.** The package remembers nothing: recomputing a finished test
    later may turn `BetterThanControl` into `NoDecisionYet`.
@@ -37,9 +37,14 @@ The API with examples is in `llms.txt` of the package.
 | `BetterThanControl` | better than the control | the best variant |
 | `NoDecisionYet` + `IntervalCoversZero`, planned size reached | the effect was not found | the variants are equal |
 | `NoDecisionYet` + `NotEnoughData` | too early | no difference |
+| `NoDecisionYet` + `DataProblem` | the amounts cannot be judged yet, and why: `$report->problems` | a winner by the sums |
 | `SampleRatioMismatch` | the split is broken, look for lost participants | anything about the metric |
 
-Show `difference` with both ends of the interval. `lift` is for display only and has no interval.
+Show `difference` with both ends of the interval. `lift` is for display only, has no interval, and is null when the
+control value is zero: print nothing then, not `+0%`.
+
+A split that passed is not a proof: a loss of a tenth of a variant is seen from about 5000 participants at 50/50,
+a loss of a half from about 150.
 
 ## Choosing the size
 

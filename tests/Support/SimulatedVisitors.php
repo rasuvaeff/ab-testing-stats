@@ -34,6 +34,27 @@ final readonly class SimulatedVisitors
     }
 
     /**
+     * How a batch of visitors falls to the variants: each variant takes a binomial part of those left.
+     *
+     * @param non-empty-array<array-key, int|float> $weights variant => weight of the real split
+     *
+     * @return non-empty-array<array-key, int> variant => visitors
+     */
+    public function split(int $visitors, array $weights): array
+    {
+        $rest = array_sum($weights);
+        $batch = [];
+
+        foreach ($weights as $variant => $weight) {
+            $batch[$variant] = $weight < $rest ? $this->converted($visitors, $weight / $rest) : $visitors;
+            $visitors -= $batch[$variant];
+            $rest -= $weight;
+        }
+
+        return $batch;
+    }
+
+    /**
      * Log-normal order amount in minor units with a median of 20.00.
      */
     public function amount(float $sigma): int

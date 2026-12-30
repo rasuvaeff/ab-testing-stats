@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the size for the same rule the analysis uses.
 - `TestAnalysis`: a verdict for a conversion or for net revenue per participant that may be looked at at any time.
   Four outcomes, a reason whenever there is no decision.
-- Sample ratio check that keeps its level under repeated looks, on assigned and on measured participants.
+- Sample ratio check that keeps its level under repeated looks, on assigned and on measured participants. It mixes
+  four priors, so that a variant that lost half of its participants is seen in a test of a few hundred.
+- `DataProblem::PreliminaryAmounts` for a sum that does not wait for refunds: no verdict on it.
 - Average order value with an interval, refund rate and gross revenue as an explanation of net revenue.
 - `docs/method.md`: sources, formulas and measured error rates; `tools/simulate.py` reproduces them.

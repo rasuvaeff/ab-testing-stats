@@ -1,8 +1,9 @@
 # Method and measurements
 
 What the package computes, where it comes from, and how often it is wrong when measured.
-Everything below was measured on 2026-12-29 with `tools/simulate.py` (NumPy). `tests/ReplayTest.php` replays
-120 simulated tests look by look and checks that the PHP code gives the same decisions and the same intervals.
+Everything below was measured on 2026-12-29 with `tools/simulate.py` (NumPy), the sample ratio check again on
+2026-12-30. `tests/ReplayTest.php` replays 120 simulated tests look by look and checks that the PHP code gives the
+same decisions and the same intervals.
 
 ## Sources
 
@@ -14,7 +15,7 @@ Everything below was measured on 2026-12-29 with `tools/simulate.py` (NumPy). `t
 | Ratio (average order value) | same paper, Proposition 3.5 (delta method) | as published |
 | Larger of two variances | **not from the paper**, see "Unequal groups" | own addition, can only widen the interval |
 | Minimum of 30 effective events | **not from the paper**, see "Minimum" | own rule, chosen by simulation |
-| Sample ratio check | Lindon, Malek, "Anytime-Valid Inference for Multinomial Count Data", [arXiv:2011.03567v2](https://arxiv.org/abs/2011.03567v2), eq. (3) and Theorem 2.2 | as published, prior weight 1000 is an own choice |
+| Sample ratio check | Lindon, Malek, "Anytime-Valid Inference for Multinomial Count Data", [arXiv:2011.03567v2](https://arxiv.org/abs/2011.03567v2), eq. (3) and Theorem 2.2 | as published for one prior; the four priors and their shares are an own choice, see "Sample ratio check" |
 | Several variants and metrics | Bonferroni | textbook |
 
 ## The interval
@@ -184,23 +185,98 @@ makes people buy **sooner** would look better until the windows close. The rule 
 
 ## Sample ratio check
 
-False alarms at any look, declared 1%, and the share of broken splits found (median look of the alarm):
+For the planned shares `s` and `n` participants with the counts `x`, the odds against the planned split under a
+Dirichlet prior centred at the plan with the weight of `k` participants are (eq. (3) of the paper)
 
-| Split | Participants, looks | This check | Chi-squared at 0.1%, repeated |
-|---|---|---|---|
-| 1/1, correct | 10 000, 30 | 0.20 | 1.03 |
-| 1/1, correct | 1 000 000, 300 | 0.57 | 2.02 |
-| 9/1, correct | 100 000, 300 | 0.43 | 2.00 |
-| 1/1/1/1, correct | 100 000, 300 | 0.43 | 2.15 |
-| 51/49 instead of 50/50 | 100 000, 30 | 99.6 (10) | 99.9 (8) |
-| 52/48 instead of 50/50 | 20 000, 30 | 98.6 (12) | 99.4 (10) |
-| 91/9 instead of 90/10 | 50 000, 30 | 100 (7) | 100 (6) |
-| one of four loses 6% | 100 000, 30 | 100 (8) | 100 (6) |
+```
+O(k) = Γ(k) / Γ(k + n) × product over the variants of  Γ(k·s + x) / ( Γ(k·s) × s^x )
+```
+
+The check takes four priors at once:
+
+```
+O = 0.1 × O(10) + 0.1 × O(100) + 0.7 × O(1000) + 0.1 × O(10 000)
+p = min(1, 1 / O),  alarm when p ≤ 0.01
+```
+
+**Why it is valid at every look.** While the split is correct, each `O(k)`, followed participant by participant, is
+a non-negative martingale that starts at 1: it is a ratio of two likelihoods (Theorem 2.2). A sum of such
+martingales with fixed shares that add up to 1 is one too, so by Ville's inequality `O` ever reaches 100 in at most
+1% of tests, whatever the number of looks. Put otherwise, `O` is eq. (3) for a single prior, the mixture of the four.
+The priors and their shares are constants. Chosen by the data seen so far, they would void the bound.
+
+**Why four.** A prior of the weight `k` is the fastest for a share that is off by about `sqrt(s·(1 − s) / k)`: at
+1/1 that is 1000 for a variant that keeps 90–95% of its participants and 10 for one that keeps half. With the single
+prior of 1000 that this check began with, a split of 200 / 100 passed with p = 0.024, and such a test went on to a
+verdict. A prior in a mixture pays `ln(1 / share)` of log-odds. That costs a few dozen participants where the loss is
+gross and hundreds where it is small, so 1000, the fastest for tests of 10 000 to 1 000 000 participants, keeps 0.7
+and the others have 0.1 each.
+
+Participants of the whole test from which the alarm is raised when one variant keeps only a part of its
+participants; expected counts, no noise (section `sensitivity`):
+
+| Plan, who loses | Keeps | One prior of 1000, before | This check | Best single prior for this very loss | Knowing the true split |
+|---|---|---|---|---|---|
+| 1/1, the variant | 50% | 337 | **151** | 109 | 82 |
+| | 60% | 473 | **265** | 198 | 146 |
+| | 70% | 734 | **523** | 397 | 295 |
+| | 80% | 1 396 | **1 263** | 1 018 | 745 |
+| | 90% | 4 780 | **4 905** | 4 586 | 3 324 |
+| | 95% | 19 558 | **20 244** | 19 359 | 14 008 |
+| | 99% | 620 442 | **618 595** | 505 520 | 364 738 |
+| 9/1, the small one | 50% | 801 | **539** | 405 | 311 |
+| | 70% | 1 723 | **1 600** | 1 308 | 976 |
+| | 90% | 13 380 | **13 951** | 13 380 | 9 755 |
+| | 99% | 1 850 837 | **1 841 402** | 1 409 884 | 1 018 594 |
+| 1/1/1/1, one of four | 50% | 493 | **332** | 255 | 134 |
+| | 70% | 1 080 | **1 013** | 828 | 440 |
+| | 90% | 8 903 | **9 301** | 8 708 | 4 588 |
+| | 99% | 1 668 502 | **1 518 630** | 928 210 | 487 947 |
+
+The last column is a likelihood ratio that knows the true split in advance: nothing valid at every look at this
+level is faster. The column before it is the best that one prior can do when it is tuned to exactly this loss. So a
+variant that lost a tenth cannot be seen much before 4600 participants by any prior; the mixture sees it 3% later
+than the single prior did, and a variant that lost a half 2.2 times sooner. In no row of the script is the mixture
+more than 4.5% slower than the single prior was.
+
+With noise: alarms in % of tests (median look of the alarm), declared 1% for a correct split (section `split`):
+
+| Split | Participants, looks | One prior of 1000, before | This check | Chi-squared at 0.1%, repeated |
+|---|---|---|---|---|
+| 1/1, correct | 300, 30 | 0.00 | 0.01 | 0.76 |
+| 1/1, correct | 3 000, 300 | 0.00 | 0.05 | 1.38 |
+| 1/1, correct | 10 000, 30 | 0.24 | 0.25 | 0.97 |
+| 1/1, correct | 1 000 000, 300 | 0.40 | 0.38 | 2.15 |
+| 9/1, correct | 100 000, 300 | 0.75 | 0.78 | 2.30 |
+| 99/1, correct | 30 000, 300 | 0.35 | 0.38 | 2.73 |
+| 1/1/1/1, correct | 100 000, 300 | 0.62 | 0.50 | 2.10 |
+| the variant keeps 50% | 150, 15 | 0.0 | 52.8 (11) | 83.5 (8) |
+| the variant keeps 50% | 300, 30 | 25.7 (28) | 97.1 (15) | 99.7 (9) |
+| the variant keeps 70% | 600, 30 | 24.0 (27) | 66.4 (20) | 89.0 (15) |
+| the variant keeps 70% | 1 000, 30 | 88.0 (22) | 95.6 (15) | 99.1 (10) |
+| the variant keeps 80% | 1 500, 30 | 60.8 (23) | 68.8 (20) | 88.7 (15) |
+| the variant keeps 90% | 6 000, 30 | 72.9 (19) | 70.9 (19) | 83.1 (16) |
+| 9/1, the small one keeps 50% | 600, 30 | 9.8 (29) | 64.5 (21) | 81.7 (18) |
+| one of four keeps 50% | 400, 20 | 19.7 (19) | 80.6 (13) | 93.8 (11) |
+| 51/49 instead of 50/50 | 100 000, 30 | 99.7 (10) | 99.7 (10) | 100 (8) |
+| 52/48 instead of 50/50 | 20 000, 30 | 98.7 (12) | 98.3 (12) | 99.5 (10) |
+| 50.5/49.5 instead of 50/50 | 300 000, 30 | 95.9 (13) | 95.9 (13) | 98.9 (10) |
+| 91/9 instead of 90/10 | 50 000, 30 | 100 (7) | 100 (7) | 100 (6) |
+| one of four loses 6% | 100 000, 30 | 100 (8) | 100 (8) | 100 (6) |
+
+10 000 tests per row with up to 30 looks, 4000 with 300. Two standard errors are up to 0.3 percentage points for
+the false alarms and up to 1 for the shares found. The chi-squared test is here only for scale: repeated, it has no
+level, and its false alarms are 8 to 27 times its 0.1%.
+
+The PHP code itself, with a look after every participant or after every batch, 1000 looks and 3000 tests each
+(2026-12-30): 1/1 after every participant 0.00%, after every 10 participants 0.30%; 99/1 after every participant
+0.03%, after every 100 participants 0.57%; 1/1/1/1 after every 20 participants 0.60%. `tests/SimulationTest.php`
+keeps a short seeded version of it.
 
 The package runs the check twice, on assigned and on measured participants, 1% each. When the measured ones are just
 the earlier part of the assigned ones, both see the same split. With separate causes the two together may reach 2%.
 
-A passed check is not a proof: a small loss in a small test stays invisible.
+A passed check is not a proof: the first table says from how many participants a loss can be seen at all.
 
 ## Not covered
 
@@ -213,7 +289,7 @@ A passed check is not a proof: a small loss in a small test stays invisible.
 
 ```bash
 docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c \
-  'pip install -q numpy scipy && for s in conversion revenue minimum shapes cap power order-value late split; do python tools/simulate.py $s; done'
+  'pip install -q numpy scipy && for s in conversion revenue minimum shapes cap power order-value late split sensitivity; do python tools/simulate.py $s; done'
 ```
 
 Every section takes from a second to about four minutes. `replay` rewrites `fixtures/looks.json`, and

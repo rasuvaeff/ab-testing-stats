@@ -68,7 +68,8 @@ final readonly class TestAnalysis
     /**
      * @param list<RevenueData> $variants every variant of the plan once
      * @param list<DataProblem> $problems what the source of the numbers found, an empty list when it looked and found
-     *                                    nothing; refunds above the gross revenue of a variant are found here
+     *                                    nothing; refunds above the gross revenue of a variant are found here. A sum
+     *                                    that does not wait for refunds is DataProblem::PreliminaryAmounts
      */
     public function revenue(string $metric, array $variants, array $problems): Report
     {

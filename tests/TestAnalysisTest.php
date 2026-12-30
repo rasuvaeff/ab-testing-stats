@@ -251,7 +251,11 @@ final class TestAnalysisTest
         Assert::same($report->comparisons['green']->reason, NoDecisionReason::IntervalCoversZero);
     }
 
-    public function givesNoMoneyVerdictWhenTheAmountsAreBroken(): void
+    /**
+     * A preliminary sum is one of them: the variant below would be called better on amounts that are not final.
+     */
+    #[DataProvider('problemProvider')]
+    public function givesNoMoneyVerdictWhenTheAmountsAreBroken(DataProblem $problem, string $shown): void
     {
         $variants = [
             $this->shop('control', net: 50_000, gross: 50_000, refunds: 0),
@@ -259,15 +263,26 @@ final class TestAnalysisTest
         ];
 
         $sound = $this->analysis()->revenue(metric: 'orders', variants: $variants, problems: []);
-        $broken = $this->analysis()->revenue(metric: 'orders', variants: $variants, problems: [DataProblem::MixedCurrencies]);
+        $broken = $this->analysis()->revenue(metric: 'orders', variants: $variants, problems: [$problem]);
 
         Assert::same($sound->comparisons['green']->outcome, Outcome::BetterThanControl);
         Assert::instanceOf($sound->revenue['green']->averageOrderValueDifference, Interval::class);
         Assert::same($broken->comparisons['green']->outcome, Outcome::NoDecisionYet);
         Assert::same($broken->comparisons['green']->reason, NoDecisionReason::DataProblem);
         Assert::null($broken->comparisons['green']->difference);
+        Assert::null($broken->comparisons['green']->lift);
         Assert::null($broken->revenue['green']->averageOrderValueDifference);
-        Assert::same($broken->problems, [DataProblem::MixedCurrencies]);
+        Assert::same($broken->problems, [$problem]);
+        Assert::same($broken->betterThanControl(), []);
+        Assert::same(json_decode(json_encode($broken, flags: \JSON_THROW_ON_ERROR), associative: true)['problems'], [$shown]);
+    }
+
+    public static function problemProvider(): iterable
+    {
+        yield 'two currencies' => [DataProblem::MixedCurrencies, 'mixed_currencies'];
+        yield 'orders without an amount' => [DataProblem::MissingAmounts, 'missing_amounts'];
+        yield 'more returned than paid' => [DataProblem::RefundsAboveOrders, 'refunds_above_orders'];
+        yield 'refunds are not taken off yet' => [DataProblem::PreliminaryAmounts, 'preliminary_amounts'];
     }
 
     public function findsRefundsAboveTheRevenueItself(): void

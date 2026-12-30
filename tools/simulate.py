@@ -7,7 +7,7 @@ tests/ReplayTest.php feeds them to the PHP code.
   docker run --rm -v "$PWD":/w -w /w python:3.12-slim \
     sh -c 'pip install -q numpy scipy && python tools/simulate.py <section>'
 
-Sections: conversion, revenue, minimum, shapes, cap, power, order-value, late, split, replay
+Sections: conversion, revenue, minimum, shapes, cap, power, order-value, late, split, sensitivity, replay
 """
 import json
 import math
@@ -294,30 +294,74 @@ def late():
             print(f"{'/'.join(map(str, weights)):4} {events:5} conversions planned {percent(low | high, low, high)}")
 
 
-def split_p(counts, shares, concentration=1000):
-    prior = concentration * shares
-    log_odds = (special.gammaln(prior + counts) - special.gammaln(prior) - counts * np.log(shares)).sum(-1)
-    return np.minimum(1, np.exp(-(log_odds + special.gammaln(concentration) - special.gammaln(concentration + counts.sum(-1)))))
+# concentration of a Dirichlet prior in participants -> its share of the mixture, SampleRatioCheck::PRIORS
+PRIORS = {10: 0.1, 100: 0.1, 1_000: 0.7, 10_000: 0.1}
+EQUAL = {10: 0.25, 100: 0.25, 1_000: 0.25, 10_000: 0.25}
+
+
+def split_p(counts, shares, priors=PRIORS):
+    """[LM] eq. (3) for every prior; the odds are averaged with the shares of the mixture."""
+    total = counts.sum(-1)
+    odds = 0.0
+    for concentration, weight in priors.items():
+        prior = concentration * shares
+        log_odds = (special.gammaln(prior + counts) - special.gammaln(prior) - counts * np.log(shares)).sum(-1)
+        odds = odds + weight * np.exp(log_odds + special.gammaln(concentration) - special.gammaln(concentration + total))
+    return 1 / np.maximum(1, odds)
 
 
 def split():
-    print("Sample ratio check: alarms in % of tests and the median look of the alarm; prior of 100, 1000, 10000 participants")
-    print("at level 1%, then a chi-squared test at 0.1% repeated at every look")
+    rules = {"prior 10": {10: 1.0}, "prior 100": {100: 1.0}, "prior 1000": {1_000: 1.0}, "prior 10000": {10_000: 1.0},
+             "equal shares": EQUAL, "shipped": PRIORS}
+    print("Sample ratio check: alarms in % of tests and the median look of the alarm, at level 1%")
+    print("columns:", ", ".join(rules), "and a chi-squared test at 0.1% repeated at every look")
     for label, weights, real, planned, days in (
+        ("correct", [1, 1], [1, 1], 300, 30), ("correct", [1, 1], [1, 1], 3_000, 300),
         ("correct", [1, 1], [1, 1], 10_000, 30), ("correct", [1, 1], [1, 1], 1_000_000, 300),
-        ("correct", [9, 1], [9, 1], 100_000, 300), ("correct", [1, 1, 1, 1], [1, 1, 1, 1], 100_000, 300),
+        ("correct", [9, 1], [9, 1], 100_000, 300), ("correct", [99, 1], [99, 1], 30_000, 300),
+        ("correct", [1, 1, 1, 1], [1, 1, 1, 1], 100_000, 300),
+        ("variant keeps 50%", [1, 1], [1, 0.5], 150, 15), ("variant keeps 50%", [1, 1], [1, 0.5], 300, 30),
+        ("variant keeps 70%", [1, 1], [1, 0.7], 600, 30), ("variant keeps 70%", [1, 1], [1, 0.7], 1_000, 30),
+        ("variant keeps 80%", [1, 1], [1, 0.8], 1_500, 30), ("variant keeps 90%", [1, 1], [1, 0.9], 6_000, 30),
+        ("small one keeps 50%", [9, 1], [9, 0.5], 600, 30), ("one of four keeps 50%", [1, 1, 1, 1], [1, 1, 1, 0.5], 400, 20),
         ("51/49", [1, 1], [51, 49], 100_000, 30), ("52/48", [1, 1], [52, 48], 20_000, 30),
         ("50.5/49.5", [1, 1], [50.5, 49.5], 300_000, 30), ("91/9", [9, 1], [91, 9], 50_000, 30),
         ("one of four loses 6%", [1, 1, 1, 1], [1, 1, 1, 0.94], 100_000, 30),
     ):
         shares = np.array(weights, float) / sum(weights)
-        _, inc = visitors(real, planned, days, 10_000 if days == 30 else 4_000)
+        _, inc = visitors(real, planned, days, 10_000 if days <= 30 else 4_000)
         counts = inc.cumsum(1)
         expected = shares * counts.sum(-1, keepdims=True)
-        alarms = [split_p(counts, shares, c) <= 0.01 for c in (100, 1000, 10_000)]
+        alarms = [split_p(counts, shares, priors) <= 0.01 for priors in rules.values()]
         alarms.append(stats.chi2.sf(((counts - expected) ** 2 / expected).sum(-1), len(weights) - 1) < 0.001)
         cells = [f"{100 * a.any(1).mean():6.2f} @{np.median(a.argmax(1)[a.any(1)]) + 1 if a.any() else 0:3.0f}" for a in alarms]
         print(f"{'/'.join(map(str, weights)):8} {label:21} {planned:8} in {days:3} looks  {'  '.join(cells)}", flush=True)
+
+
+def sensitivity():
+    """No noise: one variant keeps a part of its participants, the counts are the expected ones."""
+    totals = np.unique(np.round(np.geomspace(2, 5e7, 40_000)))
+    single = [10 ** (e / 10) for e in range(61)]
+    print("Sample ratio check: participants of the whole test from which the alarm is raised, expected counts without noise")
+    print("columns: one prior of 1000 (before), shipped, equal shares, the best single prior for this very loss and its")
+    print("weight, a test that knows the true split (likelihood ratio above 100), one chi-squared look at 0.1%")
+    for label, weights, loser in (("1/1, the variant", [1, 1], 1), ("9/1, the small one", [9, 1], 1),
+                                  ("9/1, the large one", [9, 1], 0), ("1/1/1/1, one of four", [1, 1, 1, 1], 3)):
+        shares = np.array(weights, float) / sum(weights)
+        for kept in (0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99):
+            real = shares.copy()
+            real[loser] *= kept
+            counts = np.round(totals[:, None] * real)
+            n = counts.sum(-1)
+            first = lambda alarm: int(n[alarm.argmax()]) if alarm.any() else 0
+            cells = [first(split_p(counts, shares, priors) <= 0.01) for priors in ({1_000: 1.0}, PRIORS, EQUAL)]
+            best = min((first(split_p(counts, shares, {c: 1.0}) <= 0.01), round(c)) for c in single)
+            truth = real / real.sum()
+            oracle = math.ceil(math.log(100) / float((truth * np.log(truth / shares)).sum()))
+            expected = shares * n[:, None]
+            chi = first(stats.chi2.sf(((counts - expected) ** 2 / expected).sum(-1), len(weights) - 1) < 0.001)
+            print(f"{label:21} keeps {kept:4.0%}  {cells[0]:9} {cells[1]:9} {cells[2]:9}  {best[0]:9} ({best[1]:6})  {oracle:9} {chi:9}",
+                  flush=True)
 
 
 def replay():
@@ -364,7 +408,7 @@ def replay():
 
 if __name__ == "__main__":
     sections = dict(conversion=conversion, revenue=revenue, minimum=minimum, shapes=shapes, cap=cap, power=power, late=late,
-                    split=split, replay=replay, **{"order-value": order_value})
+                    split=split, sensitivity=sensitivity, replay=replay, **{"order-value": order_value})
     if len(sys.argv) != 2 or sys.argv[1] not in sections:
         sys.exit(__doc__)
     started = time.time()

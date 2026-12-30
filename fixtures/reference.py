@@ -124,20 +124,50 @@ for name, n0, n1, b0, b1, sigma, uplift, planned, alpha in [
                          lift=float(y1.mean() / y0.mean() - 1), mean=mean, averageOrderValue=ratio))
 
 # --- [LM] ------------------------------------------------------------------------------------------
+# concentration of the Dirichlet prior -> its share of the mixture; a mixture of likelihoods is a likelihood,
+# so the mixture of the Bayes factors of eq. (3) is the Bayes factor of the mixed prior
+PRIORS = {10: 0.1, 100: 0.1, 1_000: 0.7, 10_000: 0.1}
+
+
+def bayes_factor_log(counts, theta, concentration):
+    """eq. (3) as a ratio of two likelihoods; the multinomial coefficient cancels out.
+
+    The gamma functions are written out as products, Gamma(a + x) / Gamma(a) = a (a + 1) ... (a + x - 1), so the
+    only library function is the logarithm, and the terms are added without rounding. With ten million
+    participants the terms are near 1e8 and the result near 1: a gamma function in doubles loses 1e-8 there.
+    """
+    n = int(counts.sum())
+    terms = [-np.log(concentration + np.arange(n))]
+    for share, count in zip(theta, counts.tolist()):
+        terms += [np.log(concentration * share + np.arange(count)), np.full(count, -math.log(share))]
+    written_out = math.fsum(np.concatenate(terms).tolist())
+    if n > 0:
+        by_scipy = float(stats.dirichlet_multinomial.logpmf(counts, concentration * theta, n) - stats.multinomial.logpmf(counts, n, theta))
+        assert abs(by_scipy - written_out) <= 1e-9 + 1e-15 * n * math.log(n), (counts, concentration, by_scipy, written_out)
+    return written_out
+
+
 sample_ratios = []
 for weights, counts in [
     ([1, 1], [5_000, 5_000]), ([1, 1], [5_000, 5_300]), ([1, 1], [5_000, 5_400]), ([9, 1], [90_000, 10_400]),
     ([9, 1], [90_000, 11_000]), ([1, 1, 1, 1], [2_500, 2_510, 2_490, 0]), ([1, 2, 1], [10_100, 20_000, 9_950]),
     ([1, 1], [0, 0]), ([1, 1], [3, 0]), ([999, 1], [99_900, 180]), ([1, 1], [5_000_000, 5_012_000]),
+    # a small test with a gross imbalance: the wide priors decide
+    ([1, 1], [200, 100]), ([1, 1], [100, 51]), ([1, 1], [100, 53]), ([1, 1], [30, 12]), ([1, 1], [14, 0]),
+    ([9, 1], [500, 28]), ([1, 1, 1, 1], [90, 90, 90, 45]), ([99, 1], [700, 0]),
+    # in between: the prior of 100 decides
+    ([1, 1], [310, 215]), ([1, 1], [700, 560]), ([2, 1], [1_000, 400]),
+    # a large test with a small imbalance: the prior of 10 000 decides
+    ([1, 1], [350_000, 346_500]), ([1, 1, 1, 1], [90_000, 90_000, 90_000, 88_300]),
 ]:
     theta = np.array(weights, float) / sum(weights)
     counts = np.array(counts)
-    n = int(counts.sum())
-    # eq. (3) as a ratio of two likelihoods; the multinomial coefficient cancels out
-    log_odds = 0.0 if n == 0 else float(
-        stats.dirichlet_multinomial.logpmf(counts, 1000 * theta, n) - stats.multinomial.logpmf(counts, n, theta))
-    sample_ratios.append(dict(weights=weights, counts=counts.tolist(), logOdds=log_odds,
+    parts = {c: bayes_factor_log(counts, theta, c) for c in PRIORS}
+    log_odds = float(special.logsumexp(list(parts.values()), b=list(PRIORS.values())))
+    leading = max(PRIORS, key=lambda c: math.log(PRIORS[c]) + parts[c])
+    sample_ratios.append(dict(weights=weights, counts=counts.tolist(), logOdds=log_odds, leadingPrior=leading,
                               pValue=min(1.0, math.exp(-log_odds))))
+assert {case["leadingPrior"] for case in sample_ratios} == set(PRIORS), "every prior must decide some case"
 
 
 # --- planning --------------------------------------------------------------------------------------
