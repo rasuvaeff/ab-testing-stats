@@ -29,11 +29,11 @@ final class SimulationTest
      * @param non-empty-list<int> $weights
      */
     #[DataProvider('conversionProvider')]
-    public function rarelyCallsIdenticalVariantsDifferent(array $weights, float $rate, int $daily): void
+    public function rarelyCallsIdenticalVariantsDifferent(array $weights, float $rate, int $daily, bool $lowerIsBetter = false): void
     {
         $tests = 400;
         $visitors = new SimulatedVisitors(seed: 20261229);
-        $plan = $this->plan($weights, $daily);
+        $plan = $this->plan($weights, $daily, $lowerIsBetter);
         $false = 0;
         $falseWithoutCorrection = 0;
 
@@ -78,6 +78,7 @@ final class SimulationTest
     {
         yield 'two variants, 1%' => [[1, 1], 0.01, 500];
         yield 'two variants, 3%' => [[1, 1], 0.03, 200];
+        yield 'two variants, 3%, lower is better' => [[1, 1], 0.03, 200, true];
         yield 'nine to one, 2%' => [[9, 1], 0.02, 100];
         yield 'four variants, 3%' => [[1, 1, 1, 1], 0.03, 200];
     }
@@ -255,13 +256,14 @@ final class SimulationTest
     /**
      * @param non-empty-list<int> $weights
      */
-    private function plan(array $weights, int $daily): TestPlan
+    private function plan(array $weights, int $daily, bool $lowerIsBetter = false): TestPlan
     {
         return new TestPlan(
             control: 'v0',
             weights: array_combine(array_map(static fn(int $index): string => 'v' . $index, array_keys($weights)), $weights),
             plannedParticipants: self::DAYS * $daily * array_sum($weights),
             decidingMetrics: ['metric'],
+            lowerIsBetter: $lowerIsBetter ? ['metric'] : [],
         );
     }
 }

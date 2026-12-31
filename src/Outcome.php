@@ -6,6 +6,7 @@ namespace Rasuvaeff\AbTesting\Stats;
 
 /**
  * What the data says about one variant against the control, and nothing about variants against each other.
+ * Better is a higher value, or a lower one for a metric in TestPlan::$lowerIsBetter.
  *
  * @api
  */

@@ -65,6 +65,24 @@ $plan = new TestPlan(
 );
 ```
 
+#### When lower is better
+
+Errors, unsubscribes, returns: name such metrics in `lowerIsBetter`, and give the change to find a minus:
+
+```php
+$plan = TestPlan::forConversion(
+    control: 'control',
+    weights: ['control' => 1, 'green' => 1],
+    decidingMetrics: ['purchase', 'checkout_error'],
+    baselineRate: 0.03,             // 3% of the participants meet an error now
+    minimalLift: -0.10,             // 3.0% -> 2.7%
+    lowerIsBetter: ['checkout_error'],
+);
+```
+
+Only the word of the outcome turns over: fewer errors is `BetterThanControl`. `difference` and `lift` stay the
+variant minus the control, so a better variant has them negative.
+
 Changing the plan after looking at the results voids the error level.
 
 ### 2. Look at a conversion
@@ -97,8 +115,8 @@ entered yesterday belongs to `assigned`, but not yet to `participants`.
 
 | `Outcome` | Meaning |
 |---|---|
-| `BetterThanControl` | the interval lies above zero |
-| `WorseThanControl` | the interval lies below zero |
+| `BetterThanControl` | the interval lies above zero, or below it for a metric of `lowerIsBetter` |
+| `WorseThanControl` | the other side |
 | `NoDecisionYet` | see `reason` |
 | `SampleRatioMismatch` | participants are not split as the weights say; find the bug, the numbers mean nothing until then |
 

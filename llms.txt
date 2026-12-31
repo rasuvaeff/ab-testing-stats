@@ -50,6 +50,10 @@ $plan = TestPlan::forRevenue(control: 'control', weights: ['control' => 1, 'gree
 $plan = new TestPlan(control: 'control', weights: ['control' => 1, 'green' => 1], plannedParticipants: 200_000,
     decidingMetrics: ['purchase', 'net_revenue'], errorLevel: 0.05);
 
+// lower is better (errors, unsubscribes): name the metric, the change to find is negative
+$plan = TestPlan::forConversion(control: 'control', weights: ['control' => 1, 'green' => 1], decidingMetrics: ['checkout_error'],
+    baselineRate: 0.03, minimalLift: -0.1, lowerIsBetter: ['checkout_error']);
+
 $plan->plannedParticipants;      // int
 $plan->participantsPerVariant(); // array<variant, int>
 $plan->comparisonErrorLevel();   // errorLevel / ((variants - 1) * deciding metrics)
@@ -79,6 +83,8 @@ for conversions), `betterThanControl(): list<string>`. JSON-encodable.
 `lower`, `upper`, variant minus control in units of the metric), `lift` (relative, display only), `effectiveEvents`
 (30 needed). `difference` and `lift` are null with a mismatch, a data problem or too little data; `lift` also when
 the control value is zero or below.
+
+For a metric of `lowerIsBetter` only the outcome turns over: `difference` and `lift` stay variant minus control.
 
 `Outcome`: `BetterThanControl`, `WorseThanControl`, `NoDecisionYet`, `SampleRatioMismatch`. The split is checked
 with a p-value that is valid at every look (level 1%): a variant that lost half of its participants is seen from about

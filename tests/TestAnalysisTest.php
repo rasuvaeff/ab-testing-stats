@@ -56,6 +56,45 @@ final class TestAnalysisTest
         yield 'too few who did not convert' => [9_941, 10_000, Outcome::NoDecisionYet, NoDecisionReason::NotEnoughData];
     }
 
+    /**
+     * Only the word changes: the numbers stay variant minus control.
+     */
+    #[DataProvider('outcomeProvider')]
+    public function turnsTheOutcomeOverWhenLowerIsBetter(int $control, int $variant, Outcome $outcome, ?NoDecisionReason $reason): void
+    {
+        $higher = $this->conversion([10_000, $control], [10_000, $variant])->comparisons['green'];
+        $lower = $this->conversion([10_000, $control], [10_000, $variant], lowerIsBetter: ['orders'])->comparisons['green'];
+
+        Assert::same($lower->outcome, match ($outcome) {
+            Outcome::BetterThanControl => Outcome::WorseThanControl,
+            Outcome::WorseThanControl => Outcome::BetterThanControl,
+            default => $outcome,
+        });
+        Assert::same($lower->reason, $reason);
+        Assert::equals($lower->difference, $higher->difference);
+        Assert::same($lower->lift, $higher->lift);
+    }
+
+    public function turnsOnlyTheMetricsNamed(): void
+    {
+        $plan = new TestPlan(
+            control: 'control',
+            weights: ['control' => 1, 'green' => 1],
+            plannedParticipants: 20_000,
+            decidingMetrics: ['orders', 'errors'],
+            lowerIsBetter: ['errors'],
+        );
+        $analysis = new TestAnalysis(plan: $plan, assigned: ['control' => 10_000, 'green' => 10_000]);
+        $variants = [new ConversionData('control', 10_000, 200), new ConversionData('green', 10_000, 320)];
+
+        Assert::same($analysis->conversion(metric: 'orders', variants: $variants)->betterThanControl(), ['green']);
+        Assert::same($analysis->conversion(metric: 'errors', variants: $variants)->betterThanControl(), []);
+        Assert::same(
+            $analysis->conversion(metric: 'errors', variants: $variants)->comparisons['green']->outcome,
+            Outcome::WorseThanControl,
+        );
+    }
+
     public function reportsTheObservedValuesWithTheInterval(): void
     {
         $comparison = $this->conversion([10_000, 200], [10_000, 290])->comparisons['green'];
@@ -539,9 +578,9 @@ final class TestAnalysisTest
         return $comparison->difference->upper - $comparison->difference->lower;
     }
 
-    private function plan(): TestPlan
+    private function plan(array $lowerIsBetter = []): TestPlan
     {
-        return new TestPlan(control: 'control', weights: ['control' => 1, 'green' => 1], plannedParticipants: 20_000, decidingMetrics: ['orders']);
+        return new TestPlan(control: 'control', weights: ['control' => 1, 'green' => 1], plannedParticipants: 20_000, decidingMetrics: ['orders'], lowerIsBetter: $lowerIsBetter);
     }
 
     private function analysis(): TestAnalysis
@@ -554,9 +593,9 @@ final class TestAnalysisTest
      * @param array{int, int} $variant participants and converted
      * @param ?array<string, int> $assigned
      */
-    private function conversion(array $control, array $variant, ?array $assigned = null): Report
+    private function conversion(array $control, array $variant, ?array $assigned = null, array $lowerIsBetter = []): Report
     {
-        return (new TestAnalysis(plan: $this->plan(), assigned: $assigned ?? ['control' => $control[0], 'green' => $variant[0]]))
+        return (new TestAnalysis(plan: $this->plan($lowerIsBetter), assigned: $assigned ?? ['control' => $control[0], 'green' => $variant[0]]))
             ->conversion(metric: 'orders', variants: [new ConversionData('control', ...$control), new ConversionData('green', ...$variant)]);
     }
 
