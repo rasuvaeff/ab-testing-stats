@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- `TestPlan`: `lowerIsBetter` names the deciding metrics where a smaller value is the improvement, such as errors or
+  unsubscribes. `BetterThanControl` and `WorseThanControl` follow it; `difference` and `lift` stay the variant minus
+  the control. Plans stored without it mean the same as before.
+- `TestPlan::forConversion()` takes a negative `minimalLift` for such a metric: 3% → 2.7% needs fewer participants than
+  3% → 3.3%.
+
 ## 0.1.0 — 2026-12-30
 
 - `TestPlan`: weights, planned size, deciding metrics and error level; `forConversion()` and `forRevenue()` compute

@@ -77,6 +77,7 @@ final class TestPlanTest
     {
         $weights = 'Weights must contain the control "control" and at least one more variant';
         $metrics = 'Deciding metrics must be a non-empty list of different names';
+        $lower = 'Metrics where lower is better must be different names from the deciding metrics';
 
         yield 'no control' => [['weights' => ['red' => 1, 'green' => 1]], $weights];
         yield 'control alone' => [['weights' => ['control' => 1]], $weights];
@@ -87,6 +88,8 @@ final class TestPlanTest
         yield 'nobody planned' => [['plannedParticipants' => 0], 'Planned participants must be positive, got 0'];
         yield 'no metrics' => [['decidingMetrics' => []], $metrics];
         yield 'the same metric twice' => [['decidingMetrics' => ['orders', 'orders']], $metrics];
+        yield 'a direction for a metric that does not decide' => [['lowerIsBetter' => ['error']], $lower];
+        yield 'a direction given twice' => [['lowerIsBetter' => ['orders', 'orders']], $lower];
         yield 'zero error level' => [['errorLevel' => 0.0], 'Error level must be between 0 and 0.5, got 0'];
         yield 'confidence instead of error' => [['errorLevel' => 0.95], 'Error level must be between 0 and 0.5, got 0.95'];
         yield 'half' => [['errorLevel' => 0.5], 'Error level must be between 0 and 0.5, got 0.5'];
@@ -174,6 +177,48 @@ final class TestPlanTest
     }
 
     /**
+     * 3% -> 2.7% has less variance than 3% -> 3.3%, so the size is not the same with the sign turned.
+     */
+    public function sizesAFallOfAMetricWhereLowerIsBetter(): void
+    {
+        $plan = fn(float $lift, array $lowerIsBetter): TestPlan => TestPlan::forConversion(
+            control: 'control',
+            weights: ['control' => 1, 'green' => 1],
+            decidingMetrics: ['orders', 'errors'],
+            baselineRate: 0.03,
+            minimalLift: $lift,
+            lowerIsBetter: $lowerIsBetter,
+        );
+        $rise = $plan(0.1, ['errors']);
+        $fall = $plan(-0.1, ['errors']);
+
+        Assert::same($fall->lowerIsBetter, ['errors']);
+        Assert::same($rise->plannedParticipants, $plan(0.1, [])->plannedParticipants);
+        // the sizes differ as the sums of the two variances do
+        Reference::assertClose(
+            actual: $fall->plannedParticipants / $rise->plannedParticipants,
+            expected: (0.03 * 0.97 + 0.027 * 0.973) / (0.03 * 0.97 + 0.033 * 0.967),
+            tolerance: 1e-5,
+        );
+    }
+
+    public function passesTheDirectionThroughARevenuePlan(): void
+    {
+        $plan = TestPlan::forRevenue(
+            control: 'control',
+            weights: ['control' => 1, 'green' => 1],
+            decidingMetrics: ['revenue', 'errors'],
+            baselineMean: 10.0,
+            standardDeviation: 20.0,
+            minimalLift: 0.1,
+            lowerIsBetter: ['errors'],
+        );
+
+        Assert::same($plan->lowerIsBetter, ['errors']);
+        Assert::same($this->plan()->lowerIsBetter, []);
+    }
+
+    /**
      * @param array<string, mixed> $arguments
      */
     #[DataProvider('invalidConversionPlanProvider')]
@@ -193,12 +238,16 @@ final class TestPlanTest
 
     public static function invalidConversionPlanProvider(): iterable
     {
-        $rates = 'Baseline rate and minimal lift must be positive and give a rate below 1, got %s and %s';
+        $rates = 'Baseline rate must be positive and minimal lift must give another rate between 0 and 1, got %s and %s';
+        $sign = 'Minimal lift must be positive, or negative for a metric where lower is better';
 
         yield 'no conversions' => [['baselineRate' => 0.0], sprintf($rates, 0, 0.1)];
         yield 'no lift' => [['minimalLift' => 0.0], sprintf($rates, 0.1, 0)];
         yield 'everyone converts' => [['baselineRate' => 0.5, 'minimalLift' => 1.0], sprintf($rates, 0.5, 1)];
         yield 'not a number' => [['baselineRate' => \NAN], sprintf($rates, 'NaN', 0.1)];
+        yield 'nobody is left' => [['minimalLift' => -1.0, 'lowerIsBetter' => ['orders']], sprintf($rates, 0.1, -1)];
+        yield 'a fall of a metric that should rise' => [['minimalLift' => -0.1], $sign];
+        yield 'a rise of a metric that should fall' => [['lowerIsBetter' => ['orders']], $sign];
         yield 'power of one' => [['power' => 1.0], 'Power must be at least 0.5 and below 1, got 1'];
         yield 'power below a coin' => [['power' => 0.49], 'Power must be at least 0.5 and below 1, got 0.49'];
         yield 'unreachable lift' => [['minimalLift' => 1e-8], 'Minimal lift is too small to be found by any realistic test'];
@@ -258,8 +307,9 @@ final class TestPlanTest
         int $plannedParticipants = 10_000,
         array $decidingMetrics = ['orders'],
         float $errorLevel = 0.05,
+        array $lowerIsBetter = [],
     ): TestPlan {
-        return $errorLevel === 0.05
+        return $errorLevel === 0.05 && $lowerIsBetter === []
             ? new TestPlan(control: $control, weights: $weights, plannedParticipants: $plannedParticipants, decidingMetrics: $decidingMetrics)
             : new TestPlan(
                 control: $control,
@@ -267,6 +317,7 @@ final class TestPlanTest
                 plannedParticipants: $plannedParticipants,
                 decidingMetrics: $decidingMetrics,
                 errorLevel: $errorLevel,
+                lowerIsBetter: $lowerIsBetter,
             );
     }
 

@@ -25,9 +25,11 @@ The API with examples is in `llms.txt` of the package.
 5. **`problems` is filled by a real check.** `[]` without looking for mixed currencies, missing amounts and refunds
    above the order hides a broken verdict. A sum taken before refunds could come is `DataProblem::PreliminaryAmounts`.
 6. **Every metric that may name a winner is in `decidingMetrics`.** Adding one after the start is changing the plan.
-7. **The first decision is stored and ends the test.** The package remembers nothing: recomputing a finished test
+7. **A metric where lower is better is in `lowerIsBetter`.** Without it fewer errors are `WorseThanControl`. It belongs to
+   the stored plan like the rest. `difference` and `lift` are not turned over: do not negate them for display.
+8. **The first decision is stored and ends the test.** The package remembers nothing: recomputing a finished test
    later may turn `BetterThanControl` into `NoDecisionYet`.
-8. **Revenue is capped per participant**, before squaring, at a value fixed before the start. Without a cap the error
+9. **Revenue is capped per participant**, before squaring, at a value fixed before the start. Without a cap the error
    level may be exceeded when one variant has rarer and larger orders (`docs/method.md`, "Known limit").
 
 ## Reading the result

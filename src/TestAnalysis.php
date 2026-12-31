@@ -157,12 +157,14 @@ final readonly class TestAnalysis
             default => null,
         };
         $controlValue = $control->value();
+        $lowerIsBetter = \in_array($metric, $this->plan->lowerIsBetter, strict: true);
 
         return new Comparison(
             variant: $variant,
             outcome: match (true) {
                 $reason instanceof NoDecisionReason => Outcome::NoDecisionYet,
-                $difference->lower > 0.0 => Outcome::BetterThanControl,
+                // decided, so the whole interval is on one side of zero
+                $difference->lower > 0.0 !== $lowerIsBetter => Outcome::BetterThanControl,
                 default => Outcome::WorseThanControl,
             },
             reason: $reason,

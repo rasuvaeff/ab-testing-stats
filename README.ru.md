@@ -65,6 +65,24 @@ $plan = new TestPlan(
 );
 ```
 
+#### Когда меньше — лучше
+
+Ошибки, отписки, возвраты: назовите такие метрики в `lowerIsBetter`, а искомое изменение задайте со знаком минус:
+
+```php
+$plan = TestPlan::forConversion(
+    control: 'control',
+    weights: ['control' => 1, 'green' => 1],
+    decidingMetrics: ['purchase', 'checkout_error'],
+    baselineRate: 0.03,             // сейчас ошибку встречают 3% участников
+    minimalLift: -0.10,             // 3,0% -> 2,7%
+    lowerIsBetter: ['checkout_error'],
+);
+```
+
+Переворачивается только слово исхода: меньше ошибок — это `BetterThanControl`. `difference` и `lift` остаются
+разностью «вариант минус контроль», поэтому у лучшего варианта они отрицательные.
+
 План, изменённый после просмотра результатов, отменяет уровень ошибки.
 
 ### 2. Посмотрите на конверсию
@@ -97,8 +115,8 @@ $green->lift;               // относительная разница, для
 
 | `Outcome` | Значение |
 |---|---|
-| `BetterThanControl` | интервал целиком выше нуля |
-| `WorseThanControl` | интервал целиком ниже нуля |
+| `BetterThanControl` | интервал целиком выше нуля, а для метрики из `lowerIsBetter` — ниже |
+| `WorseThanControl` | интервал с другой стороны |
 | `NoDecisionYet` | см. `reason` |
 | `SampleRatioMismatch` | участники разделены не по весам; ищите ошибку, до этого числа ничего не значат |
 
